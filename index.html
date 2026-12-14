@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drift design audit</title>
+<meta name="claude:search" content="Drift is a design system auditor. People add a design system as a tokens file and add screens as screenshots, and Claude checks each screen and marks where colors, sizes, spacing or components drift from the system. A panel lists each issue with the found value, the expected token, a confidence score and a reason, and people fix, dismiss or allow issues with undo. A change log shows diffs and reasons, and a sample audit shows the flow. Similar to a design linter or UI consistency checker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e6eef7);--mut:light-dark(#4b5d73,#9fb3c9);--pan:light-dark(#f3f7fb,#102036);--line:light-dark(#d9e3ec,#22364f);--sky:#4fb3e8;--cv:light-dark(#4fb3e8,#123a5c);--org:#ff7a1a;--hdr:#10223a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+header{background:var(--hdr);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px max(2vw,16px)}
+.brand{display:flex;align-items:center;gap:10px;font:600 26px/1.05 Outfit,Inter,sans-serif}
+.proj{font-size:15px;color:#c7d6e6}
+.proj b{color:#fff;font-weight:600}
+.note{font-size:13px;color:#9fb6cc}
+main{display:grid;grid-template-columns:200px minmax(0,1fr) 400px}
+nav{background:var(--pan);border-inline-end:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:6px}
+nav h2{font:600 13px/1.3 Inter,sans-serif;color:var(--mut);margin:4px 8px 6px}
+.tab{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;border:1px solid transparent;border-radius:8px;background:none;text-align:start;font-size:15px}
+.tab[aria-current=true]{background:var(--bg);border-color:var(--line);font-weight:600}
+.cnt{min-width:24px;height:24px;border-radius:12px;background:var(--org);color:#10223a;font-size:13px;font-weight:700;display:grid;place-items:center;padding:0 7px}
+.cnt.z{background:#12805c;color:#fff}
+.canvas{background:var(--cv);padding:clamp(24px,4vw,56px) 16px;display:flex;justify-content:center;align-items:flex-start;min-height:calc(100vh - 62px)}
+.dev{width:380px;max-width:100%;background:#fff;color:#10223a;border-radius:18px;box-shadow:0 18px 40px rgba(8,30,55,.35);padding:28px 26px 30px;position:sticky;top:24px}
+.cap{font-size:13px;color:#10223a;opacity:.75;margin:0 0 14px;text-align:center}
+aside{border-inline-start:1px solid var(--line);display:flex;flex-direction:column;max-height:calc(100vh - 62px);position:sticky;top:0;overflow:auto}
+.ptabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.ptabs button{flex:1;min-height:48px;border:0;background:none;border-bottom:3px solid transparent;font-size:15px;color:var(--mut)}
+.ptabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--org);font-weight:600}
+.pb{padding:18px 18px 28px}
+.score{font:600 34px/1.05 Outfit,Inter,sans-serif}
+.score small{display:block;font:15px/1.4 Inter,sans-serif;color:var(--mut);margin-top:6px}
+.bar{height:10px;border-radius:5px;background:var(--line);margin:12px 0 16px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--sky);transition:width .3s}
+.bulk{width:100%;min-height:44px;border-radius:8px;border:1px solid var(--org);background:none;font-weight:600;margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.chip{min-height:36px;padding:4px 12px;border-radius:18px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.card{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--bg)}
+.card.on{border-color:var(--org);box-shadow:0 0 0 1px var(--org)}
+.hd{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;border:0;background:none;text-align:start;padding:12px;min-height:52px}
+.n{width:26px;height:26px;border-radius:50%;background:var(--org);color:#10223a;font-size:13px;font-weight:700;display:grid;place-items:center}
+.tt{font-size:15px;font-weight:600;line-height:1.35}
+.tt small{display:block;font-size:13px;font-weight:500;color:var(--mut)}
+.cf{font-size:14px;font-weight:600;color:var(--mut)}
+.cf.lo{color:var(--org)}
+.bd{padding:0 12px 14px 50px}
+.bd p{margin:10px 0;font-size:15px}
+.bd p.lo{font-size:14px;color:var(--mut)}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.cmp div{background:var(--pan);border-radius:8px;padding:8px 10px;font-size:13px}
+.cmp small{display:block;color:var(--mut);font-size:13px}
+.cmp code{font:500 13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-inline-end:6px;border:1px solid rgba(0,0,0,.15)}
+.act{display:flex;flex-wrap:wrap;gap:6px}
+.act button{min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+.act .pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+h3.sub{font:600 14px/1.3 Inter,sans-serif;color:var(--mut);margin:22px 0 8px}
+.res{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.res span b{font-weight:600}
+.res button,.lnkbtn{border:0;background:none;text-decoration:underline;min-height:40px;font-size:14px;padding:0 4px}
+.tok{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;padding:8px 0;border-top:1px solid var(--line)}
+.tok code{font:13px ui-monospace,Menlo,monospace}
+.empty{background:var(--pan);border-radius:10px;padding:16px;font-size:15px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--hdr);color:#fff;border-radius:10px;padding:8px 8px 8px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:15px;max-width:calc(100% - 32px);z-index:9}
+#toast[hidden]{display:none}
+#toast button{border:0;background:var(--org);color:#10223a;font-weight:700;border-radius:6px;min-height:40px;padding:0 14px}
+/* sample product screens */
+.m{font:15px/1.5 Inter,sans-serif;color:#10223a}
+.mlogo{display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:22px}
+.mlogo i{width:18px;height:18px;border-radius:5px;background:#2457f5}
+.mh{font-size:24px;font-weight:600;line-height:1.25}
+.mp{color:#4a5a70;margin:4px 0 20px}
+.mf{display:grid;margin-bottom:22px}
+.ml{font-size:14px;font-weight:500;margin-bottom:6px}
+.mi{border:1px solid #dde3ea;border-radius:6px;padding:10px 12px;color:#10223a}
+.mhl{margin-top:6px;font-size:14px;color:#4a5a70}
+.mb{background:#2457f5;color:#fff;text-align:center;font-weight:600;border-radius:6px;padding:12px;margin-bottom:12px}
+.mb2{border:1px solid #2457f5;color:#2457f5;text-align:center;font-weight:600;border-radius:6px;padding:11px}
+.mt{font-size:24px;font-weight:600;line-height:1.25;margin-bottom:18px}
+.card2{border:1px solid #dde3ea;border-radius:10px;padding:24px;margin-bottom:20px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ml2{font-size:14px;color:#4a5a70}
+.mv{font-weight:600}
+.bdg{font-size:13px;font-weight:600;border-radius:10px;padding:2px 10px}
+.dv{border-top:1px solid #dde3ea;margin:16px 0}
+.lnk{color:#d92d20;font-size:14px;text-align:center;text-decoration:underline;padding:6px}
+.ok{display:flex;align-items:center;gap:8px;font-weight:600;color:#12805c;margin-bottom:18px}
+.ic{display:inline-block;width:20px;height:20px}
+.ic svg{width:100%;height:100%;display:block}
+.li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #dde3ea;font-size:15px}
+.tot{display:flex;justify-content:space-between;align-items:baseline;padding:14px 0 20px;font-size:20px;font-weight:600}
+[data-i]{position:relative;cursor:pointer}
+[data-n]::after{content:attr(data-n);position:absolute;top:-11px;right:-11px;width:22px;height:22px;border-radius:50%;background:var(--org);color:#10223a;font:700 12px/22px Inter,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff;text-decoration:none;z-index:1}
+[data-sel]{outline:2px solid var(--org);outline-offset:4px;border-radius:4px}
+@media(max-width:1100px){main{grid-template-columns:minmax(0,1fr) 380px}nav{grid-column:1/-1;flex-direction:row;overflow-x:auto;border-inline-end:0;border-bottom:1px solid var(--line);padding:8px 12px}nav h2{display:none}.tab{flex:none;width:auto}.canvas{min-height:0}}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}aside{max-height:none;position:static;border-inline-start:0}.dev{position:static}.note{margin-inline-start:0;width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.hbtn{margin-inline-start:auto;min-height:40px;padding:0 16px;border-radius:8px;border:0;background:var(--org);color:#10223a;font-weight:700;font-size:15px}
+.hbtn.ghost{background:none;border:1px solid #5d7590;color:#fff;margin-inline-start:0}
+.note{margin-inline-start:0}
+.rs{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--bg)}
+.rs.on{border-color:var(--ink)}
+.rh{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;border:0;background:none;text-align:start;padding:10px 12px;min-height:52px}
+.stt{font-size:12px;font-weight:700;border-radius:10px;padding:2px 8px;white-space:nowrap}
+.stt.fixed{background:light-dark(#dff3ea,#123a2c);color:light-dark(#0d6b4c,#7fdcb4)}
+.stt.dismissed{background:var(--pan);color:var(--mut);border:1px solid var(--line)}
+.stt.allowed{background:light-dark(#e6f3fb,#12324d);color:light-dark(#1a5f8a,#8ccbf0)}
+.tm{font-size:13px;color:var(--mut)}
+.rs .bd{padding:0 12px 14px 12px}
+.diff{margin:10px 0;border-radius:8px;background:var(--pan);padding:8px 10px;font:13px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.diff .d{color:light-dark(#b42318,#ff9b8f)}.diff .a{color:light-dark(#0d6b4c,#7fdcb4)}
+.rsn small{display:block;font-size:13px;color:var(--mut);margin:6px 0}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.sum div{background:var(--pan);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--mut)}
+.sum b{display:block;font:600 28px/1.1 Outfit,Inter,sans-serif;color:var(--ink)}
+.wait{background:var(--pan);border-radius:10px;padding:16px;font-size:15px}
+.wait h3{font:600 18px/1.3 Outfit,Inter,sans-serif;margin:0 0 6px}
+.wait ol{margin:8px 0 0;padding-inline-start:20px}
+.shot{display:block;width:100%;border-radius:10px}
+.figph{border:2px dashed #b8c6d4;border-radius:10px;padding:28px 16px;text-align:center;color:#4a5a70;font-size:15px;overflow-wrap:anywhere}
+#setup{background:var(--cv);min-height:calc(100vh - 62px);padding:clamp(24px,4vw,56px) max(4vw,16px)}
+#setup[hidden],main[hidden]{display:none}
+.sh{max-width:1240px;margin:0 auto 20px;color:#fff}
+.sh h1{font:600 clamp(32px,4vw,44px)/1.05 Outfit,Inter,sans-serif;margin:0 0 8px;color:#10223a}
+.sh p{margin:0;font-size:17px;color:#10223a;max-width:64ch}
+:root[data-theme=dark] .sh h1,:root[data-theme=dark] .sh p{color:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .sh h1,:root:not([data-theme=light]) .sh p{color:#fff}}
+.steps{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.stp{background:var(--bg);border-radius:14px;padding:20px;box-shadow:0 10px 30px rgba(8,30,55,.2)}
+.stp h2{font:600 22px/1.2 Outfit,Inter,sans-serif;margin:0 0 6px}
+.stp>p{margin:0 0 14px;color:var(--mut);font-size:15px}
+.opt{border-top:1px solid var(--line);padding:12px 0}
+.opt label,.opt .lb{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+.opt small{display:block;color:var(--mut);font-size:13px;margin-top:6px}
+.fbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--ink);font-weight:600;cursor:pointer;font-size:15px}
+.fbtn:focus-within{outline:3px solid var(--org);outline-offset:2px}
+.fbtn input{position:absolute;width:1px;height:1px;opacity:0}
+.tin{width:100%;min-height:44px;font:16px Inter,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea.tin{min-height:84px;resize:vertical}
+.sbtn{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--pan);font-size:15px;font-weight:600}
+.out{margin-top:12px}
+.picked{background:var(--pan);border-radius:10px;padding:10px 12px;font-size:14px}
+.picked b{display:block;font-size:15px}
+.tl{margin:8px 0 0;padding:0;list-style:none;font:13px/1.6 ui-monospace,Menlo,monospace;color:var(--mut)}
+.tl li{overflow-wrap:anywhere}
+.sl{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.sl li{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--pan);border-radius:8px;padding:6px 8px;font-size:14px}
+.sl img,.sl .fi{width:48px;height:36px;object-fit:cover;border-radius:4px;background:var(--line);display:grid;place-items:center;font-size:12px;font-weight:700}
+.sl button{border:0;background:none;min-height:40px;min-width:40px;font-size:14px;text-decoration:underline}
+.err{color:light-dark(#b42318,#ff9b8f);font-size:14px;margin-top:6px}
+.how{margin:0 0 14px;padding-inline-start:20px;font-size:15px}
+.how li{margin-bottom:4px}
+.go{width:100%;min-height:48px;border-radius:8px;border:0;background:var(--org);color:#10223a;font-weight:700;font-size:16px}
+.go:disabled{opacity:.45;cursor:not-allowed}
+.fine{font-size:13px;color:var(--mut);margin:10px 0 0}
+@media(max-width:1000px){.steps{grid-template-columns:minmax(0,1fr)}}
+.shotdev{padding:14px}
+.shotw{position:relative}
+.mk{position:absolute;border:2px solid var(--org);border-radius:4px;background:rgba(255,122,26,.12);min-width:14px;min-height:14px}
+.mk[data-sel]{outline:3px solid var(--org);outline-offset:2px;background:rgba(255,122,26,.25)}
+.scan{position:absolute;inset:0;background:linear-gradient(180deg,transparent 0,rgba(79,179,232,.35) 50%,transparent 100%);background-size:100% 40%;background-repeat:no-repeat;animation:scan 1.6s linear infinite;border-radius:10px}
+@keyframes scan{from{background-position:0 -40%}to{background-position:0 140%}}
+.ind{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:12px}
+.ind i{display:block;height:100%;width:35%;background:var(--sky);animation:ind 1.4s ease-in-out infinite}
+@keyframes ind{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+@media(prefers-reduced-motion:reduce){.scan,.ind i{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="2" y="2" width="18" height="18" rx="4" fill="#4fb3e8"/><rect x="10" y="10" width="18" height="18" rx="4" fill="#ff7a1a" opacity=".9"/></svg>Drift</div>
+  <div class="proj" id="proj"></div>
+  <div class="note" id="hnote"></div>
+  <button class="hbtn" type="button" id="newAudit">New audit</button>
+</header>
+<main id="app">
+  <nav id="rail" aria-label="Screens"></nav>
+  <section class="canvas"><div style="width:100%;max-width:380px"><p class="cap" id="cap"></p><div class="dev" id="dev"></div></div></section>
+  <aside id="panel"></aside>
+</main>
+<section id="setup" hidden aria-labelledby="setupTitle">
+  <div class="sh"><h1 id="setupTitle">Start a new audit</h1><p>Give Drift your design system and the screens to check. It compares every color, size and component on each screen with the system and lists what drifted.</p></div>
+  <div class="steps">
+    <div class="stp">
+      <h2>Design system</h2>
+      <p>The source of truth Drift checks against.</p>
+      <div class="opt"><span class="lb">Upload a tokens file</span><label class="fbtn">Choose JSON file<input type="file" id="fTok" accept=".json,application/json"></label><small>Exported from Figma variables, Tokens Studio or Style Dictionary.</small></div>
+      <div class="opt"><label for="figLib">Or link a Figma library</label><input class="tin" id="figLib" type="url" inputmode="url" placeholder="https://www.figma.com/design/..."><small>The live version reads tokens and components through a Figma access token.</small></div>
+      <div class="opt"><button class="sbtn" type="button" id="useSys">Use the Harbor UI sample</button></div>
+      <div class="out" id="sysOut"></div>
+    </div>
+    <div class="stp">
+      <h2>Screens</h2>
+      <p>The pages or frames to audit.</p>
+      <div class="opt"><span class="lb">Upload screenshots</span><label class="fbtn">Choose images<input type="file" id="fScr" accept="image/png,image/jpeg,image/webp" multiple></label><small>PNG, JPG or WebP, one screen per image.</small></div>
+      <div class="opt"><label for="figFr">Or paste Figma frame links</label><textarea class="tin" id="figFr" placeholder="One link per line"></textarea><button class="sbtn" type="button" id="addFr" style="margin-top:8px">Add links</button></div>
+      <div class="opt"><button class="sbtn" type="button" id="useScr">Use the 3 sample screens</button></div>
+      <div class="out" id="scrOut"></div>
+    </div>
+    <div class="stp">
+      <h2>Review and start</h2>
+      <p id="revSum">Add a design system and at least one screen.</p>
+      <ol class="how"><li>Drift reads your tokens and component names.</li><li>It reads each screen. Figma links give exact values; screenshots are estimated.</li><li>It matches every value to the nearest token.</li><li>It lists each mismatch with a reason and a confidence score for you to fix, dismiss or allow.</li></ol>
+      <button class="go" type="button" id="go" disabled>Start audit</button>
+      <p class="fine">When you start, Claude analyzes each screenshot against your tokens. Figma links wait for a later version.</p>
+      <p><button class="lnkbtn" type="button" id="cancelSetup">Back to the audit</button></p>
+    </div>
+  </div>
+</section>
+<div id="toast" role="status" hidden><span id="tmsg"></span><button id="undo" type="button">Undo</button></div>
+<script>{
+const SCR=[{id:'signin',name:'Sign in',checks:38},{id:'billing',name:'Billing settings',checks:44},{id:'order',name:'Order summary',checks:41}];
+const I=[
+ {id:'s1',scr:'signin',cat:'Color',conf:96,title:"Primary button blue isn't a token",found:'#2f5cf0',exp:'color.brand.600 · #2457f5',sw:['#2f5cf0','#2457f5'],why:'It is almost the same as the brand blue, so it was likely typed by hand. The token keeps it in step if the brand changes.',bad:'background:#2f5cf0',good:'background:#2457f5',allow:'Allow #2f5cf0 on the Sign in button'},
+ {id:'s2',scr:'signin',cat:'Spacing',conf:88,title:'Gap between fields is off the scale',found:'gap 14px',exp:'space.4 · 16px',why:'The scale goes 12, 16, 24. A 14px gap sits between steps, which is how spacing drift usually starts.',bad:'gap:14px',good:'gap:16px',allow:'Allow a 14px gap in the sign in form'},
+ {id:'s3',scr:'signin',cat:'Type',conf:91,title:'Helper text uses an unlisted style',found:'12.5px · #8a94a3',exp:'text.label · 14px · #4a5a70',sw:['#8a94a3','#4a5a70'],why:'It is smaller and lighter than any text style in the system, and this gray is below 4.5:1 contrast on white.',bad:'font-size:12.5px;color:#8a94a3',good:'font-size:14px;color:#4a5a70',allow:'Allow 12.5px gray helper text'},
+ {id:'s4',scr:'signin',cat:'Component',conf:74,title:'Text link built as a custom button',found:'Bordered box, custom styles',exp:'Link component',why:'This looks like a one-off button made for a text link. Harbor UI has a Link component for this case.',bad:'display:inline-block;border:1px solid #c9d2dd;border-radius:6px;padding:8px 12px;font-size:14px;color:#10223a',good:'display:inline-block;padding:8px 0;font-size:14px;color:#2457f5;text-decoration:underline',allow:'Allow a bordered Forgot password link'},
+ {id:'s5',scr:'signin',cat:'Shape',conf:93,title:'Input corners are sharper than the system',found:'radius 4px',exp:'radius.md · 6px',why:'Every other input in Harbor UI uses 6px corners, including the password field on this screen.',bad:'border-radius:4px',good:'border-radius:6px',allow:'Allow 4px corners on the email input'},
+ {id:'b1',scr:'billing',cat:'Color',conf:94,title:"Destructive link red isn't a token",found:'#e0393e',exp:'color.danger · #d92d20',sw:['#e0393e','#d92d20'],why:'A close match to the danger red but not the token, so it will not update with the palette.',bad:'color:#e0393e',good:'color:#d92d20',allow:'Allow #e0393e for Cancel plan'},
+ {id:'b2',scr:'billing',cat:'Component',conf:82,title:"Badge doesn't match any Badge variant",found:'Purple fill #7a5af8',exp:'Badge / info',sw:['#7a5af8','#e8eefe'],why:'Purple is not in the palette, and the badge looks detached from the Badge component.',bad:'background:#7a5af8;color:#fff',good:'background:#e8eefe;color:#2457f5',allow:'Allow a purple Pro badge'},
+ {id:'b3',scr:'billing',cat:'Spacing',conf:85,title:'Card padding is off the scale',found:'padding 20px',exp:'space.6 · 24px',why:'Cards in Harbor UI use 24px padding. This one uses 20px, so its content sits closer to the edge than other cards.',bad:'padding:20px',good:'padding:24px',allow:'Allow 20px padding on the plan card'},
+ {id:'b4',scr:'billing',cat:'Type',conf:90,title:'Page title uses a custom size',found:'22px · weight 700',exp:'text.title · 24px · weight 600',why:'No text style uses 22px bold. The title style is 24px semibold.',bad:'font-size:22px;font-weight:700',good:'font-size:24px;font-weight:600',allow:'Allow a 22px bold title here'},
+ {id:'b5',scr:'billing',cat:'Color',conf:61,title:'Divider gray is slightly off',found:'#e6e9ee',exp:'color.line · #dde3ea',sw:['#e6e9ee','#dde3ea'],why:'The difference is barely visible. Allow it if the lighter line was a design choice.',bad:'border-top-color:#e6e9ee',good:'border-top-color:#dde3ea',allow:'Allow #e6e9ee for dividers'},
+ {id:'o3',scr:'order',cat:'Color',conf:92,title:"Success green isn't a token",found:'#1a9e6e',exp:'color.success · #12805c',sw:['#1a9e6e','#12805c'],why:'This lighter green is below 4.5:1 contrast on white. The success token passes.',bad:'color:#1a9e6e',good:'color:#12805c',allow:'Allow #1a9e6e for Payment confirmed'},
+ {id:'o4',scr:'order',cat:'Shape',conf:66,title:'Icon is between icon sizes',found:'18px',exp:'icon.md · 20px',why:'Icons come in 16px and 20px. 18px may be a rounding slip, or a deliberate fit next to this text.',bad:'width:18px;height:18px',good:'width:20px;height:20px',allow:'Allow an 18px status icon'},
+ {id:'o1',scr:'order',cat:'Type',conf:78,title:'Total uses a heavier weight',found:'20px · weight 700',exp:'text.figure · 20px · weight 600',why:'Bolder than the figure style. It may be on purpose for emphasis, so check with the designer.',bad:'font-weight:700',good:'font-weight:600',allow:'Allow bold totals'},
+ {id:'o2',scr:'order',cat:'Shape',conf:80,title:'Secondary button border is 1.5px',found:'border 1.5px',exp:'Button / secondary · 1px',why:'The secondary button has a 1px border. A thicker one makes it compete with the primary action.',bad:'border-width:1.5px',good:'border-width:1px',allow:'Allow a 1.5px secondary border'}
+];
+const B={};const per={};
+for(const i of I){B[i.id]=i;(per[i.scr]=per[i.scr]||[]).push(i);i.n=per[i.scr].length}
+
+const CATS=['All','Color','Spacing','Type','Component','Shape'];
+const TOK=[['color.brand.600','#2457f5'],['color.ink','#10223a'],['color.ink.600','#4a5a70'],['color.line','#dde3ea'],['color.danger','#d92d20'],['color.success','#12805c'],['space.3 / 4 / 6','12 / 16 / 24px'],['radius.md','6px'],['text.title','24px · 600'],['text.body','15px · 400'],['text.label','14px · 500'],['icon.sm / md','16 / 20px']];
+const RSN=['On purpose','Not a real issue','Will fix later','Ask the designer'];
+const LBL={fixed:'Fixed',dismissed:'Dismissed',allowed:'Allowed'};
+const SAMPLE_IDS=SCR.map(s=>s.id);
+let st={view:'audit',mode:'sample',scr:'signin',sel:'s1',tab:'issues',cat:'All',open:null,s:{}};
+let hist=[],tt=null,SP;
+let draft={sys:null,scr:[]};
+let mine={sys:null,ids:[]};
+const $=id=>document.getElementById(id);
+const E=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const so=id=>(st.s[id]&&st.s[id].v)||'open';
+const scrOf=id=>SCR.find(x=>x.id===id);
+const sName=id=>scrOf(id).name;
+const ids=()=>st.mode==='sample'?SAMPLE_IDS:mine.ids;
+const sysName=()=>st.mode==='sample'?'Harbor UI':mine.sys.name;
+const openOf=scr=>(per[scr]||[]).filter(i=>so(i.id)==='open');
+const inAudit=()=>I.filter(i=>ids().includes(i.scr));
+const tm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const decl=s=>s.split(';').filter(Boolean).map(x=>x.replace(':',': '));
+const isHex=v=>/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(v);
+function a(id){const i=B[id],o=so(id)==='open';return ` data-i="${id}"${o?` data-n="${i.n}"`:''}${o&&st.sel===id?' data-sel':''} style="${so(id)==='fixed'?i.good:i.bad}" title="${E(i.title)}"`}
+const TPL={
+signin:()=>`<div class="m"><div class="mlogo"><i></i>Harbor</div><div class="mh">Welcome back</div><div class="mp">Sign in to manage your shipments.</div>
+<div class="mf"${a('s2')}><div><div class="ml">Email</div><div class="mi"${a('s5')}>jordan@example.com</div></div>
+<div><div class="ml">Password</div><div class="mi">••••••••••</div><div class="mhl"${a('s3')}>At least 8 characters.</div></div></div>
+<div class="mb"${a('s1')}>Sign in</div><div style="text-align:center"><span${a('s4')}>Forgot password?</span></div></div>`,
+billing:()=>`<div class="m"><div class="mt"${a('b4')}>Billing settings</div><div class="card2"${a('b3')}>
+<div class="row"><div><div class="ml2">Current plan</div><div class="mv">Team, $48 per month</div></div><span class="bdg"${a('b2')}>Pro</span></div>
+<div class="dv"${a('b5')}></div><div class="row"><div class="ml2">Next invoice</div><div class="mv">Jan 3, 2027</div></div></div>
+<div class="mb">Update payment method</div><div class="lnk"${a('b1')}>Cancel plan</div></div>`,
+order:()=>`<div class="m"><div class="mt">Order summary</div><div class="ok"${a('o3')}><span class="ic"${a('o4')}><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5" fill="currentColor"/><path d="M5.8 10.4l2.8 2.7 5.6-5.8" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg></span>Payment confirmed</div>
+<div class="li"><span>Standard pallet × 2</span><span>$360.00</span></div><div class="li"><span>Liftgate delivery</span><span>$45.00</span></div><div class="li"><span>Fuel surcharge</span><span>$18.40</span></div>
+<div class="tot"><span>Total</span><span${a('o1')}>$423.40</span></div><div class="mb">Track shipment</div><div class="mb2"${a('o2')}>Download receipt</div></div>`
+};
+
+function head(){const s=st.mode==='sample';$('proj').innerHTML=s?'Audit of <b>Harbor web app</b> against <b>Harbor UI</b>':'Your audit against <b>'+E(mine.sys.name)+'</b>';
+$('hnote').textContent=s?'Sample screens and design system for this demo':(SP?'Live analysis by Claude. Values from screenshots are estimates.':'Live analysis works when this page is open in Claude');
+$('app').hidden=st.view!=='audit';$('setup').hidden=st.view!=='setup';
+const back=!s&&st.view==='audit';$('newAudit').textContent=back?'Back to sample audit':'New audit';$('newAudit').dataset.act=back?'sample':'new'}
+const STL={waiting:'Waiting',analyzing:'Analyzing',error:'Error',figma:'Later'};
+function rail(){$('rail').innerHTML='<h2>Screens</h2>'+ids().map(id=>{const s=scrOf(id);const k=openOf(id).length;const badge=s.own&&s.status!=='done'?`<span class="stt dismissed">${STL[s.status]}</span>`:`<span class="cnt${k?'':' z'}" aria-label="${k} open issues">${k}</span>`;return `<button class="tab" type="button" data-scr="${id}" aria-current="${st.scr===id}"><span>${E(s.name)}</span>${badge}</button>`}).join('')}
+function canvas(){const s=scrOf(st.scr);
+if(!s.own){$('cap').textContent=s.name+' · select a marker to see the issue';$('dev').className='dev';$('dev').innerHTML=TPL[s.id]();return}
+$('cap').textContent=s.name+(s.status==='done'?' · select a marker to see the issue':'');
+$('dev').className='dev shotdev';
+if(!s.url){$('dev').innerHTML=`<div class="figph">Figma frame<br>${E(s.link)}</div>`;return}
+$('dev').innerHTML=`<div class="shotw"><img class="shot" src="${E(s.url)}" alt="${E(s.name)}">${openOf(s.id).filter(i=>i.box).map(i=>{const b=i.box;return `<div class="mk" data-i="${i.id}" data-n="${i.n}"${st.sel===i.id?' data-sel':''} style="left:${b[0]}%;top:${b[1]}%;width:${b[2]}%;height:${b[3]}%" title="${E(i.title)}"></div>`}).join('')}${s.status==='analyzing'?'<div class="scan" aria-hidden="true"></div>':''}</div>`}
+const sw=(i,k)=>i.sw&&isHex(i.sw[k])?`<span class="sw" style="background:${i.sw[k]}"></span>`:'';
+const cmp=i=>`<div class="cmp"><div><small>Found</small>${sw(i,0)}<code>${E(i.found)}</code></div><div><small>${E(sysName())}</small>${sw(i,1)}<code>${E(i.exp)}</code></div></div>`;
+function card(i){const on=st.sel===i.id,lo=i.conf<70;
+return `<article class="card${on?' on':''}"><button class="hd" type="button" data-pick="${i.id}" aria-expanded="${on}"><span class="n">${i.n}</span><span class="tt"><small>${i.cat}</small>${E(i.title)}</span><span class="cf${lo?' lo':''}">${i.conf}%</span></button>${on?`<div class="bd">${cmp(i)}<p>${E(i.why)}</p>${lo?'<p class="lo">Low confidence, so this may be on purpose. Check it before you fix it.</p>':''}<div class="act"><button class="pri" type="button" data-do="fixed" data-id="${i.id}">${i.bad?'Apply fix':'Mark as fixed'}</button><button type="button" data-do="dismissed" data-id="${i.id}">Dismiss</button><button type="button" data-do="allowed" data-id="${i.id}">Always allow</button></div></div>`:''}</article>`}
+function diff(i){return i.bad?`${decl(i.bad).map(x=>`<span class="d">- ${E(x)}</span>`).join('\n')}\n${decl(i.good).map(x=>`<span class="a">+ ${E(x)}</span>`).join('\n')}`:`<span class="d">- ${E(i.found)}</span>\n<span class="a">+ ${E(i.exp)}</span>`}
+function res(i,showScr){const r=st.s[i.id],on=st.open===i.id;let d='';
+if(on){d=`<div class="bd">${cmp(i)}`;
+if(r.v==='fixed')d+=`<p>${i.bad?`Replaced the found value with the ${E(sysName())} value at ${tm(r.at)}. The screen preview shows the fix.`:`Marked as fixed at ${tm(r.at)}. A screenshot can't be changed, so this is the change for whoever updates the screen.`}</p><div class="diff">${diff(i)}</div>`;
+else if(r.v==='dismissed')d+=`<p>Kept as it is for this audit at ${tm(r.at)}. Drift will flag it again in the next audit.</p>`;
+else d+=`<p>Kept as it is and added to Exceptions at ${tm(r.at)}: ${E(i.allow)}. Drift won't flag it again.</p>`;
+if(r.v!=='fixed')d+=`<div class="rsn"><small>Reason</small><div class="chips">${RSN.map(x=>`<button class="chip" type="button" data-rsn="${x}" data-id="${i.id}" aria-pressed="${r.why===x}">${x}</button>`).join('')}</div></div>`;
+d+=`<p style="font-size:14px;color:var(--mut)">Drift flagged it at ${i.conf}% confidence: ${E(i.why)}</p><div class="act"><button type="button" data-reopen="${i.id}">Reopen</button></div></div>`}
+return `<div class="rs${on?' on':''}"><button class="rh" type="button" data-open="${i.id}" aria-expanded="${on}"><span class="stt ${r.v}">${LBL[r.v]}</span><span class="tt"><small>${showScr?E(sName(i.scr))+' · ':''}${i.cat}${r.why?' · '+r.why:''}</small>${E(i.title)}</span><span class="tm">${tm(r.at)}</span></button>${d}</div>`}
+function waitBox(s){
+if(s.status==='figma')return `<div class="wait"><h3>Figma frames come later</h3>Reading Figma frames needs a Figma access token, which a later version adds. Upload a screenshot of this frame to audit it now.</div>`;
+if(s.status==='analyzing')return `<div class="wait"><h3>Analyzing ${E(s.name)}</h3>Claude is reading the screen and checking each color, size and component against ${E(sysName())}. Results show up here.<div class="ind" aria-hidden="true"><i></i></div></div>`;
+if(SP===null)return `<div class="wait"><h3>Live analysis isn't available here</h3>Drift analyzes screens when this page is open in Claude. This copy can still run the sample audit.</div>`;
+if(SP===undefined)return `<div class="wait"><h3>Getting ready</h3>Connecting to live analysis.</div>`;
+const err=s.status==='error'?`<p class="err">${E(s.err)}</p>`:'';
+return `<div class="wait"><h3>${s.status==='error'?'Analysis stopped':'Ready to analyze'}</h3>${err}Claude reads this screenshot and lists each place it doesn't match ${E(sysName())}, with a reason and a confidence score.<p style="margin:12px 0 0"><button class="go" type="button" data-an="${s.id}">${s.status==='error'?'Try again':'Analyze this screen'}</button></p></div>`}
+function panel(){const s=scrOf(st.scr);const op=openOf(st.scr);const all=inAudit().filter(i=>so(i.id)!=='open');
+let h=`<div class="ptabs" role="tablist">${[['issues','Issues'],['changes','Changes'+(all.length?` (${all.length})`:'')],['system','System'],['rules','Exceptions']].map(([k,l])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${st.tab===k}">${l}</button>`).join('')}</div><div class="pb">`;
+if(st.tab==='issues'){
+ if(s.own&&s.status!=='done')h+=waitBox(s);
+ else{const m=Math.max(s.checks-op.length,0),pct=s.checks?Math.round(m/s.checks*100):100;
+ h+=`<div class="score">${pct}% match<small>${m} of ${s.checks} elements on ${E(s.name)} follow ${E(sysName())}</small></div><div class="bar"><i style="width:${pct}%"></i></div>`;
+ const hi=op.filter(i=>i.conf>=90&&i.bad);if(hi.length)h+=`<button class="bulk" type="button" id="bulk">Apply ${hi.length} fix${hi.length>1?'es':''} at 90% confidence or more</button>`;
+ h+=`<div class="chips">${CATS.map(c=>{const k=c==='All'?op.length:op.filter(i=>i.cat===c).length;return `<button class="chip" type="button" data-cat="${c}" aria-pressed="${st.cat===c}">${c} ${k}</button>`}).join('')}</div>`;
+ const list=op.filter(i=>st.cat==='All'||i.cat===st.cat);
+ h+=list.length?list.map(card).join(''):`<div class="empty">${op.length?'No open issues in this group.':'Nothing left to review on '+E(s.name)+'. Every element follows '+E(sysName())+' or has a decision.'}</div>`;
+ if(s.own)h+=`<p class="fine">Found by Claude from the screenshot. <button class="lnkbtn" type="button" data-an="${s.id}">Analyze again</button></p>`;}
+ const done=(per[st.scr]||[]).filter(i=>so(i.id)!=='open').sort((x,y)=>st.s[y.id].at-st.s[x.id].at);
+ if(done.length)h+=`<h3 class="sub">Decided on this screen</h3>`+done.map(i=>res(i,false)).join('')}
+else if(st.tab==='changes'){const c=v=>all.filter(i=>so(i.id)===v).length;
+ h+=`<div class="sum"><div><b>${c('fixed')}</b>Fixed</div><div><b>${c('dismissed')}</b>Dismissed</div><div><b>${c('allowed')}</b>Allowed</div></div>`;
+ if(c('fixed'))h+=`<button class="bulk" type="button" id="copy">Copy changes for engineering</button>`;
+ h+=all.length?all.sort((x,y)=>st.s[y.id].at-st.s[x.id].at).map(i=>res(i,true)).join(''):'<div class="empty">No decisions yet. Fixes, dismissals and exceptions show up here with what changed and why.</div>'}
+else if(st.tab==='system'){const T2=st.mode==='sample'?TOK:mine.sys.tokens;
+ h+=`<p style="margin:0 0 10px;font-size:15px;color:var(--mut)">${E(sysName())} · ${T2.length} tokens Drift checks against.</p>`+(T2.length?T2.slice(0,80).map(([k,v])=>`<div class="tok"><code>${E(k)}</code><span>${isHex(v)?`<span class="sw" style="background:${v}"></span>`:''}${E(v)}</span></div>`).join('')+(T2.length>80?`<p class="fine">And ${T2.length-80} more.</p>`:''):'<div class="empty">Reading tokens from a Figma library comes in a later version.</div>')}
+else{const al=inAudit().filter(i=>so(i.id)==='allowed');h+=`<p style="margin:0 0 10px;font-size:15px;color:var(--mut)">Exceptions you allowed. Drift stops flagging these in later audits.</p>`+(al.length?al.map(i=>`<div class="res"><span>${E(i.allow)}${st.s[i.id].why?' · '+st.s[i.id].why:''}</span><button type="button" data-reopen="${i.id}">Remove</button></div>`).join(''):'<div class="empty">No exceptions yet. Use Always allow on an issue that is on purpose.</div>')}
+$('panel').innerHTML=h+'</div>'}
+function setupView(){const d=draft;
+$('sysOut').innerHTML=d.sys?`<div class="picked"><b>${E(d.sys.name)}</b>${d.sys.kind==='figma'?'Figma library link':d.sys.tokens.length+' tokens found'}${d.sys.tokens.length?`<ul class="tl">${d.sys.tokens.slice(0,6).map(([k,v])=>`<li>${E(k)}: ${E(v)}</li>`).join('')}${d.sys.tokens.length>6?`<li>and ${d.sys.tokens.length-6} more</li>`:''}</ul>`:''}</div>`:'';
+$('scrOut').innerHTML=d.scr.length?`<ul class="sl">${d.scr.map((x,k)=>`<li>${x.url?`<img src="${E(x.url)}" alt="">`:`<span class="fi">${x.sample?'Sample':'Figma'}</span>`}<span>${E(x.name)}</span><button type="button" data-rm="${k}" aria-label="Remove ${E(x.name)}">Remove</button></li>`).join('')}</ul>`:'';
+const ok=d.sys&&d.scr.length;$('go').disabled=!ok;
+const own=d.scr.filter(x=>!x.sample).length;
+$('revSum').textContent=ok?(own?`Check ${own} screen${own>1?'s':''} against ${d.sys.name}.`+(own<d.scr.length?' Sample screens only run with the Harbor UI sample, so they are left out.':''):`Check the ${d.scr.length} sample screen${d.scr.length>1?'s':''}.`):'Add a design system and at least one screen.'}
+function draw(){head();if(st.view==='setup'){setupView();return}rail();canvas();panel()}
+function nextSel(){const op=openOf(st.scr);st.sel=op.length?op[0].id:null}
+function toast(m,u=true){$('tmsg').textContent=m;$('undo').hidden=!u||!hist.length;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$('toast').hidden=true},7000)}
+function set(list,to,msg){hist.push({scr:st.scr,prev:list.map(id=>[id,st.s[id]?Object.assign({},st.s[id]):null])});const at=Date.now();for(const id of list){if(to==='open')delete st.s[id];else st.s[id]={v:to,at,why:''}}nextSel();draw();toast(msg)}
+function flat(o,p){let out=[];for(const k of Object.keys(o)){const v=o[k];if(k.startsWith('$'))continue;if(v&&typeof v==='object'){if('$value' in v||'value' in v){const x=v.$value!==undefined?v.$value:v.value;out.push([p+k,typeof x==='object'?JSON.stringify(x):String(x)])}else out=out.concat(flat(v,p+k+'.'))}else out.push([p+k,String(v)])}return out}
+function err(box,m){const e=document.createElement('p');e.className='err';e.textContent=m;$(box).appendChild(e)}
+function clearScreen(id){for(let k=I.length-1;k>=0;k--)if(I[k].scr===id){delete B[I[k].id];delete st.s[I[k].id];I.splice(k,1)}per[id]=[]}
+const hexIn=v=>{const m=String(v||'').match(/#[0-9a-f]{6}(?![0-9a-f])|#[0-9a-f]{3}(?![0-9a-f])/i);return m?m[0]:null};
+function ingest(s,r){clearScreen(s.id);const arr=Array.isArray(r&&r.issues)?r.issues.slice(0,15):[];
+arr.forEach((x,k)=>{x=x||{};const cat=CATS.indexOf(x.category)>0?x.category:'Component';const f=String(x.found||'').slice(0,90),ex=String(x.expected||'').slice(0,90);
+ const b=Array.isArray(x.box)&&x.box.length===4?x.box.map(n=>Math.max(0,Math.min(100,Math.round((+n||0)*10)/10))):null;
+ if(b){b[2]=Math.min(Math.max(b[2],2),100-b[0]);b[3]=Math.min(Math.max(b[3],2),100-b[1])}
+ const hf=hexIn(f),he=hexIn(ex);
+ const i={id:s.id+'_'+k,scr:s.id,cat,n:k+1,conf:Math.max(0,Math.min(100,Math.round(+x.confidence||0))),title:String(x.title||'Possible mismatch').slice(0,140),found:f||'Not stated',exp:ex||'Not stated',why:String(x.why||'').slice(0,500),sw:hf&&he?[hf,he]:null,box:b,allow:'Allow '+(f||'this value')+' on '+s.name};
+ per[s.id].push(i);B[i.id]=i;I.push(i)});
+s.checks=Math.max(Math.round(+(r&&r.checked))||0,arr.length)}
+const PROMPT=(name,toks)=>`You are Drift, a design system auditor. Compare the attached UI screenshot with the design system "${name}".
+
+Design system tokens (name: value):
+${toks}
+
+Check the visible colors, font sizes and weights, spacing, corner radius, icon sizes and component consistency. List up to 12 places where the screen does not match a token or breaks the system's patterns. Values read from a screenshot are estimates, so lower the confidence when you are unsure, and skip anything you cannot see clearly. Write titles and reasons in plain, short sentences for a product designer.
+
+Reply with JSON only, no other text, in this shape:
+{"checked": <number of elements you checked>, "issues": [{"category": "Color" | "Spacing" | "Type" | "Component" | "Shape", "title": "short sentence naming the problem", "found": "the value you see", "expected": "the closest token name and its value", "why": "one or two sentences", "confidence": <0-100>, "box": [x, y, width, height]}]}
+"box" is the element's position as percentages of the image width and height, from the top left.`;
+async function analyze(id){const s=scrOf(id);if(!s||!s.file||s.status==='analyzing'||typeof SP!=='function')return;
+if(!mine.sys.tokens.length){s.status='error';s.err='Upload a tokens file so Drift has values to check against. Reading a Figma library comes in a later version.';draw();return}
+s.status='analyzing';s.err='';draw();
+try{const lim=SP.limits?await SP.limits():null;if(lim&&!lim.images)throw{code:'no_images'};
+ const toks=mine.sys.tokens.slice(0,400).map(([k,v])=>k+': '+v).join('\n');
+ const r=await SP.json(PROMPT(mine.sys.name,toks),{images:[s.file],modelTier:'default'});
+ ingest(s,r);s.status='done'}
+catch(e){s.status='error';const c=e&&e.code;s.err=c==='rate_limited'?'Too many requests right now. Try again in a minute.':c==='not_granted'?'Live analysis was not allowed for this page.':c==='no_images'?"Image analysis isn't available in this view.":"Drift couldn't read the result for this screen. Try again, or use a smaller image."}
+if(st.scr===id)nextSel();draw()}
+async function analyzeAll(list){for(const id of list){if(scrOf(id)&&scrOf(id).status==='waiting')await analyze(id)}}
+$('fTok').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{let j;try{j=JSON.parse(t)}catch(x){setupView();err('sysOut',"That file isn't valid JSON.");return}const tk=flat(j,'');if(!tk.length){setupView();err('sysOut','No tokens found in that file.');return}draft.sys={name:f.name.replace(/\.json$/i,''),kind:'file',tokens:tk};setupView()}).catch(()=>{err('sysOut',"Couldn't read that file.")});e.target.value=''});
+$('figLib').addEventListener('change',e=>{const v=e.target.value.trim();if(!v)return;if(!/^https:\/\/(www\.)?figma\.com\//.test(v)){setupView();err('sysOut',"That doesn't look like a Figma link.");return}draft.sys={name:'Figma library',kind:'figma',tokens:[],link:v};setupView()});
+$('fScr').addEventListener('change',e=>{const big=[];for(const f of e.target.files){if(f.size>8e6){big.push(f.name);continue}draft.scr.push({name:f.name.replace(/\.[^.]+$/,''),url:URL.createObjectURL(f),file:f})}e.target.value='';setupView();for(const n of big)err('scrOut',`${n} is over 8 MB. Try a smaller image.`)});
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-i]');if(!t)return;const d=t.dataset;
+if(t.id==='newAudit'){if(d.act==='sample'){st.mode='sample';st.view='audit';st.tab='issues';st.scr=SAMPLE_IDS[0];nextSel()}else{st.view='setup'}draw();return}
+if(t.id==='cancelSetup'){st.view='audit';draw();return}
+if(t.id==='useSys'){draft.sys={name:'Harbor UI sample',kind:'sample',tokens:TOK.map(x=>x.slice())};setupView();return}
+if(t.id==='useScr'){draft.scr=draft.scr.filter(x=>!x.sample).concat(SCR.filter(s=>!s.own).map(s=>({name:s.name,sample:s.id})));setupView();return}
+if(t.id==='addFr'){const ls=$('figFr').value.split('\n').map(x=>x.trim()).filter(Boolean);const ok=ls.filter(x=>/^https:\/\/(www\.)?figma\.com\//.test(x));ok.forEach(x=>draft.scr.push({name:'Figma frame '+(draft.scr.filter(y=>y.link).length+1),link:x}));$('figFr').value='';setupView();if(ls.length>ok.length)err('scrOut',`${ls.length-ok.length} line${ls.length-ok.length>1?"s weren't":" wasn't"} a Figma link.`);return}
+if(d.rm){draft.scr.splice(+d.rm,1);setupView();return}
+if(t.id==='go'){const own=draft.scr.filter(x=>!x.sample);
+ if(!own.length){st.mode='sample';st.view='audit';st.tab='issues';st.scr=draft.scr[0].sample;nextSel();draw();return}
+ for(const id of mine.ids){clearScreen(id);const k=SCR.findIndex(x=>x.id===id);if(k>=0)SCR.splice(k,1)}
+ const stamp=Date.now().toString(36);
+ mine={sys:draft.sys,ids:own.map((x,k)=>{const id='m'+stamp+k;SCR.push({id,name:x.name,own:true,url:x.url,file:x.file,link:x.link,status:x.file?'waiting':'figma',checks:0,err:''});per[id]=[];return id})};
+ draft={sys:draft.sys,scr:[]};st.mode='mine';st.view='audit';st.tab='issues';st.cat='All';st.scr=mine.ids[0];st.sel=null;draw();
+ if(typeof SP==='function')analyzeAll(mine.ids.slice());return}
+if(d.an){analyze(d.an);return}
+if(d.scr){st.scr=d.scr;st.cat='All';st.tab='issues';nextSel();draw();return}
+if(d.i&&!t.matches('button')){if(!B[d.i])return;if(so(d.i)!=='open'){st.open=d.i;st.tab='issues';draw();return}st.sel=d.i;st.tab='issues';st.cat='All';draw();const c=document.querySelector('.card.on');c&&c.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});return}
+if(d.pick){st.sel=st.sel===d.pick?null:d.pick;draw();return}
+if(d.open){st.open=st.open===d.open?null:d.open;draw();return}
+if(d.rsn){const r=st.s[d.id];if(r){r.why=r.why===d.rsn?'':d.rsn;draw()}return}
+if(d.do){const i=B[d.id];set([d.id],d.do,{fixed:'Fixed: ',dismissed:'Dismissed: ',allowed:'Allowed: '}[d.do]+i.title);if(d.do!=='fixed'){st.open=d.id;draw()}return}
+if(d.cat){st.cat=d.cat;draw();return}
+if(d.tab){st.tab=d.tab;draw();return}
+if(d.reopen){const i=B[d.reopen];if(!i)return;st.scr=i.scr;set([d.reopen],'open','Reopened: '+i.title);st.sel=d.reopen;st.open=null;st.tab='issues';draw();return}
+if(t.id==='bulk'){const l=openOf(st.scr).filter(i=>i.conf>=90&&i.bad).map(i=>i.id);set(l,'fixed',`Applied ${l.length} fix${l.length>1?'es':''}`);return}
+if(t.id==='copy'){const txt=inAudit().filter(i=>so(i.id)==='fixed').map(i=>`${sName(i.scr)}: ${i.title}\n`+(i.bad?`${decl(i.bad).map(x=>'- '+x).join('\n')}\n${decl(i.good).map(x=>'+ '+x).join('\n')}`:`- ${i.found}\n+ ${i.exp}`)).join('\n\n');
+ (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Changes copied',false)).catch(()=>toast("Couldn't copy here. Open each change to see its lines.",false));return}
+if(t.id==='undo'){const h=hist.pop();if(!h)return;for(const[id,v]of h.prev){if(v)st.s[id]=v;else delete st.s[id]}st.scr=h.scr;st.sel=h.prev[0][0];st.open=null;draw();$('toast').hidden=true}
+});
+function start(d){if(d&&d.st){st=Object.assign(st,d.st);if(st.mode!=='sample'||!SAMPLE_IDS.includes(st.scr)){st.mode='sample';st.scr=SAMPLE_IDS[0];nextSel()}if(st.view==='setup')st.view='audit';for(const k of Object.keys(st.s)){if(typeof st.s[k]==='string')st.s[k]={v:st.s[k],at:Date.now(),why:''};else if(!B[k])delete st.s[k]}}draw()}
+window.claude?.hot?.snapshot?.(()=>({st:Object.assign({},st,{s:Object.fromEntries(Object.entries(st.s).filter(([k])=>SAMPLE_IDS.some(x=>(per[x]||[]).some(i=>i.id===k))))})}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+if(window.claude&&window.claude.use){window.claude.use('sample').then(x=>{SP=x||null;draw()}).catch(()=>{SP=null;draw()})}else{SP=null}
+}
+</script>
+</body>
+</html>
